@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diaphragm Echo 報告</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, quiet, fast to use between patients.
+   IDEA: a report slip beside the echo machine; numbers in, signed report out.
+   PICTURE: the live report sheet itself, large, updating as you type.
+   COLOUR and TYPE: white ground, near-black ink, one ultramarine accent; Inter + Noto Sans TC.
+   LAYOUT: inputs column left, report sheet right; stacked below 860px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e9e9f0);--mute:light-dark(#5d6170,#9aa0b4);
+--line:light-dark(#e3e5ec,#262a3d);--field:light-dark(#f6f7fa,#151829);--acc:light-dark(#1d2bd8,#8a95ff);
+--sheet:light-dark(#fbfbfd,#12142250);--ok:light-dark(#0b7a43,#5fd49a);--warn:light-dark(#b45309,#f6b35b);--bad:light-dark(#c0262d,#ff7c80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 4px;text-wrap:balance;font-weight:700}
+.sub{color:var(--mute);margin:0 0 24px;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:0;padding:0;margin:0 0 20px}
+legend{font-weight:600;font-size:15px;margin-bottom:8px;padding:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.row label{font-size:15px}.row small{display:block;color:var(--mute);font-size:13px}
+.inp{position:relative}
+.inp input{width:100%;height:44px;font:500 16px Inter,sans-serif;padding:0 52px 0 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);text-align:right}
+.inp span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:13px;pointer-events:none}
+input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tf{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0 6px}
+.tf b{font-size:clamp(30px,4vw,40px);line-height:1;font-weight:700}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;margin-left:6px;vertical-align:middle}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+select{height:44px;font:16px Inter,"Noto Sans TC",sans-serif;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);padding:0 10px;width:100%}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{min-height:44px;padding:0 16px;font:600 15px Inter,"Noto Sans TC",sans-serif;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+:root[data-theme=dark] button.pri{color:#0d0e18}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.pri{color:#0d0e18}}
+.sheet{border:1px solid var(--line);border-radius:12px;background:var(--sheet);padding:4px}
+textarea{display:block;width:100%;min-height:620px;border:0;resize:vertical;background:transparent;color:var(--ink);font:15px/1.7 Inter,"Noto Sans TC",sans-serif;padding:18px 20px;border-radius:10px}
+.note{color:var(--mute);font-size:13px;margin:8px 2px 0}
+.toast{color:var(--ok);font-size:14px;font-weight:600;min-height:20px;align-self:center}
+details{margin-top:8px;font-size:14px}summary{cursor:pointer;min-height:32px;color:var(--mute)}
+details .row{grid-template-columns:minmax(0,1fr) 110px}
+@media(prefers-reduced-motion:no-preference){textarea{transition:background .4s}textarea.flash{background:color-mix(in srgb,var(--acc) 8%,transparent)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Diaphragm echo 報告生成器</h1>
+<p class="sub">輸入數值，TF 與 Impression 自動產生，一鍵複製貼到病歷。</p>
+<div class="grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Thickness of diaphragm</legend>
+<div class="row"><label for="texp">Texp<small>End-expiration</small></label><div class="inp"><input id="texp" inputmode="decimal" value="0.12"><span>cm</span></div></div>
+<div class="row"><label for="tinsp">Tinsp<small>End-inspiration</small></label><div class="inp"><input id="tinsp" inputmode="decimal" value="0.15"><span>cm</span></div></div>
+<div class="tf"><span>Thickening fraction<br><small style="color:var(--mute);font-size:13px">(Tinsp − Texp) / Texp</small></span><span><b id="tfv">25%</b><span id="tft" class="tag ok">正常</span></span></div>
+</fieldset>
+<fieldset><legend>Excursion amplitude</legend>
+<div class="row"><label for="rest">Rest breathing</label><div class="inp"><input id="rest" inputmode="decimal" value="2.02"><span>cm</span></div></div>
+<div class="row"><label for="deep">Deep inspiration</label><div class="inp"><input id="deep" inputmode="decimal" value="3.83"><span>cm</span></div></div>
+</fieldset>
+<fieldset><legend>Sniff test</legend>
+<div class="row"><label for="snD">Distance<small>負值 = paradoxical</small></label><div class="inp"><input id="snD" inputmode="decimal" value="2.64"><span>cm</span></div></div>
+<div class="row"><label for="snT">Time</label><div class="inp"><input id="snT" inputmode="decimal" value="0.32"><span>s</span></div></div>
+<div class="tf"><span>Velocity<br><small style="color:var(--mute);font-size:13px">Distance / Time</small></span><span><b id="snv">—</b></span></div>
+<label class="chk"><input type="checkbox" id="snImp"> Impression 加入 sniff test 描述</label>
+</fieldset>
+<fieldset><legend>選項</legend>
+<div class="row"><label for="side">側別</label><select id="side"><option value="">不標示</option><option>Right</option><option>Left</option></select></div>
+<label class="chk"><input type="checkbox" id="refOn" checked> 附上參考值</label>
+<details><summary>判讀切點（可調整）</summary>
+<div class="row"><label for="cT">Texp thin if &lt;</label><div class="inp"><input id="cT" inputmode="decimal" value="0.2"><span>cm</span></div></div>
+<div class="row"><label for="cTF">TF reduced if &lt;</label><div class="inp"><input id="cTF" inputmode="decimal" value="20"><span>%</span></div></div>
+<div class="row"><label for="cTF2">TF paralysis if ≤</label><div class="inp"><input id="cTF2" inputmode="decimal" value="5"><span>%</span></div></div>
+<div class="row"><label for="cR">Rest reduced if &lt;</label><div class="inp"><input id="cR" inputmode="decimal" value="1.0"><span>cm</span></div></div>
+<div class="row"><label for="cD">Deep reduced if &lt;</label><div class="inp"><input id="cD" inputmode="decimal" value="1.9"><span>cm</span></div></div>
+<div class="row"><label for="cD2">Deep lower-end if &lt;</label><div class="inp"><input id="cD2" inputmode="decimal" value="5"><span>cm</span></div></div>
+</details>
+</fieldset>
+</form>
+<section>
+<div class="btns">
+<button class="pri" type="button" id="cpAll">複製全部報告</button>
+<button type="button" id="cpF">只複製 Finding</button>
+<button type="button" id="cpI">只複製 Impression</button>
+<span class="toast" id="toast" role="status"></span>
+</div>
+<div class="sheet"><textarea id="out" spellcheck="false" aria-label="Report"></textarea></div>
+<p class="note">可直接在報告框內修改；但再改左側數值時，報告會依數值重新產生。</p>
+</section>
+</div>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const num=id=>{const v=parseFloat(String($(id).value).replace(',','.'));return isFinite(v)?v:null};
+const f2=v=>v==null?'__':String(+v.toFixed(2));
+let parts={find:'',imp:''};
+
+function build(){
+  const texp=num('texp'),tinsp=num('tinsp'),rest=num('rest'),deep=num('deep'),snD=num('snD'),snT=num('snT'),sn=(snD!=null&&snT)?Math.round(snD/snT*100)/100:null;
+  const cT=num('cT')??0.2,cTF=num('cTF')??20,cTF2=num('cTF2')??5,cR=num('cR')??1,cD=num('cD')??1.9,cD2=num('cD2')??5;
+  const tf=(texp&&tinsp!=null)?Math.round((tinsp-texp)/texp*100):null;
+  const side=$("side").value, lead=side?`The ${side.toLowerCase()} diaphragmatic`:"Diaphragmatic";
+  $('snv').textContent=sn==null?'—':f2(sn)+' cm/s';
+  // TF badge
+  $('tfv').textContent=tf==null?'—':tf+'%';
+  const t=$('tft');
+  if(tf==null){t.textContent='';t.className='tag'}
+  else if(tf>=cTF){t.textContent='正常';t.className='tag ok'}
+  else if(tf>cTF2){t.textContent='降低';t.className='tag warn'}
+  else{t.textContent='疑 paralysis';t.className='tag bad'}
+
+  const F=[];
+  F.push('Image finding'+(side?` (${side} hemidiaphragm)`:''));
+  F.push(`1. Thickness of diaphragm: Texp ${f2(texp)} cm; Tinsp ${f2(tinsp)} cm`);
+  F.push(`2. Change in thickness at zone of apposition (Tinsp - Texp) / Texp: ${tf==null?'__':tf} %`);
+  F.push('3. Diaphragm mobility (excursion amplitude):');
+  F.push(`   - Rest breathing: ${f2(rest)} cm`);
+  F.push(`   - Deep inspiration: ${f2(deep)} cm`);
+  F.push(`4. Sniff test: ${f2(sn)} cm/s`);
+
+  const I=['Impression'];let n=1;
+  // 1. TF + thickness
+  let s='';
+  if(tf!=null){
+    if(tf>=cTF) s=`${lead} thickening fraction is preserved at ${tf}% (normal ≥ ${cTF}%), with no sonographic evidence of diaphragmatic paralysis.`;
+    else if(tf>cTF2) s=`${lead} thickening fraction is reduced at ${tf}% (normal ≥ ${cTF}%), suggestive of diaphragmatic dysfunction / partial paralysis.`;
+    else s=`${lead} thickening fraction is markedly reduced at ${tf}% (normal ≥ ${cTF}%), consistent with diaphragmatic paralysis.`;
+  }
+  if(texp!=null){
+    s+=(s?' ':'')+(texp<cT
+      ?`Diaphragm thickness at end-expiration is relatively thin (${f2(texp)} cm).`
+      :`Diaphragm thickness at end-expiration is within normal limits (${f2(texp)} cm).`);
+  }
+  if(s){I.push(`${n++}. `+s.charAt(0).toUpperCase()+s.slice(1))}
+  // 2. excursion
+  const q=rest==null?'':(rest<cR?`is reduced during quiet breathing (${f2(rest)} cm)`:`is within normal limits during quiet breathing (${f2(rest)} cm)`);
+  const d=deep==null?'':(deep<cD?`is reduced during deep inspiration (${f2(deep)} cm)`:deep<cD2?`is at the lower end of normal during deep inspiration (${f2(deep)} cm)`:`is within normal limits during deep inspiration (${f2(deep)} cm)`);
+  if(q||d){
+    const same=q&&d&&q.startsWith('is within')&&d.startsWith('is within');
+    const body=same?`is within normal limits during quiet breathing (${f2(rest)} cm) and deep inspiration (${f2(deep)} cm)`:[q,d].filter(Boolean).join(', and ');
+    I.push(`${n++}. Diaphragmatic excursion ${body}.`);
+  }
+  // 3. sniff
+  if($('snImp').checked&&sn!=null){
+    I.push(`${n++}. `+(sn<0
+      ?`Paradoxical (cranial) diaphragmatic motion on sniff test (${f2(sn)} cm/s), suggestive of diaphragmatic paralysis.`
+      :`Sniff test shows caudal diaphragmatic motion with velocity of ${f2(sn)} cm/s (reference about 10.4 cm/s).`));
+  }
+
+  const R=['=============================================================','Reference values',
+   '- Thickness of diaphragm: healthy volunteers 0.22 ~ 0.28 cm; paralyzed diaphragm 0.13 ~ 0.19 cm; cut-off value < 0.2 cm',
+   '- Change in thickness: healthy volunteers 28 ~ 96%; paralyzed diaphragm -35% ~ 5%; cut-off value < 20%',
+   '- Deep diaphragm excursion: normal range from 1.9 cm at FRC to 9 cm at TLC',
+   '- Sniff test: velocity increases about 7-fold, from 1.52 cm/s (quiet breathing) to 10.4 cm/s (sniff)'];
+
+  parts.find=F.join('\n');parts.imp=I.join('\n');
+  const all=[parts.find,parts.imp];if($('refOn').checked)all.push(R.join('\n'));
+  const o=$('out');o.value=all.join('\n\n');
+  o.classList.add('flash');setTimeout(()=>o.classList.remove('flash'),350);
+}
+
+async function copy(text,label){
+  const tst=$('toast');
+  try{await navigator.clipboard.writeText(text);tst.textContent=`已複製${label}`}
+  catch(e){const o=$('out');o.focus();o.select();tst.textContent='請按 Ctrl/Cmd + C 複製'}
+  clearTimeout(copy.t);copy.t=setTimeout(()=>tst.textContent='',2200);
+}
+$('f').addEventListener('input',build);
+$('f').addEventListener('change',build);
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('cpAll').addEventListener('click',()=>copy($('out').value,'全部報告'));
+$('cpF').addEventListener('click',()=>copy(parts.find,' Finding'));
+$('cpI').addEventListener('click',()=>copy(parts.imp,' Impression'));
+build();
+}
+</script>
+</body>
+</html>
